@@ -14,6 +14,7 @@ import '../../../core/data/product_art.dart';
 import '../../../core/data/inventory_provider.dart';
 import '../../../core/data/supabase_source.dart';
 import '../../../core/l10n/locale_provider.dart';
+import '../../../core/motion/afterglow.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/data/lims_repository.dart';
 import '../../../core/data/sale_ledger.dart';
@@ -1974,122 +1975,133 @@ class _SellLoanScreenState extends ConsumerState<SellLoanScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 68,
-              height: 68,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE7F8F0),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check_circle_rounded, color: Color(0xFF12B76A), size: 44),
-            ),
-            SizedBox(height: 16),
-            Text(
-              result.transactionType == 'LOAN' ? tr(_locale, 'sell.loanDone') : tr(_locale, 'sell.cashDone'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink900),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              result.transactionType == 'LOAN'
-                  ? 'Handset registered to ${result.customerName}.\nDown payment of TZS ${_formatNumber(result.amountPaid)} received in drawer.'
-                  : 'Payment of TZS ${_formatNumber(result.totalAmount)} via ${result.paymentChannel} completed.',
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.ink500),
-              textAlign: TextAlign.center,
-            ),
-            if (!result.isSaved) ...[
+        // The sale is already written down before this dialog exists, so the
+        // light here is a reveal rather than a transition: it runs once over
+        // the receipt as it arrives, and the receipt number - the only thing
+        // on this card that did not exist a second ago - catches it.
+        content: Afterglow(
+          autoplay: true,
+          radius: 24,
+          origin: AfterglowOrigin.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               const SizedBox(height: 10),
+              Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE7F8F0),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check_circle_rounded, color: Color(0xFF12B76A), size: 44),
+              ),
+              SizedBox(height: 16),
               Text(
-                tr(_locale, 'sell.demoNote'),
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.ink500),
+                result.transactionType == 'LOAN' ? tr(_locale, 'sell.loanDone') : tr(_locale, 'sell.cashDone'),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink900),
                 textAlign: TextAlign.center,
               ),
-            ],
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
+              const SizedBox(height: 8),
+              Text(
+                result.transactionType == 'LOAN'
+                    ? 'Handset registered to ${result.customerName}.\nDown payment of TZS ${_formatNumber(result.amountPaid)} received in drawer.'
+                    : 'Payment of TZS ${_formatNumber(result.totalAmount)} via ${result.paymentChannel} completed.',
+                style: const TextStyle(fontSize: 12.5, color: AppTheme.ink500),
+                textAlign: TextAlign.center,
               ),
-              child: Column(
-                children: [
-                  Text(
-                    'Receipt ID: ${result.receiptId}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.ink900),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Handset IMEI: ${result.primaryImei}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.ink600),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 20),
-            if (loan != null) ...[
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => BorrowerLoanDetailsScreen(loanId: loan.id, initialLoan: loan),
+              if (!result.isSaved) ...[
+                const SizedBox(height: 10),
+                Text(
+                  tr(_locale, 'sell.demoNote'),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.ink500),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  children: [
+                    Glint(
+                      child: Text(
+                        'Receipt ID: ${result.receiptId}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.ink900),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.badge_rounded, size: 18),
-                  label: Text(tr(_locale, 'loans.viewDossier'), style: TextStyle(fontWeight: FontWeight.w700)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C5CFC),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Handset IMEI: ${result.primaryImei}',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.ink600),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: 8),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
+              SizedBox(height: 20),
+              if (loan != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
                     onPressed: () {
                       Navigator.pop(ctx);
-                      context.pop();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BorrowerLoanDetailsScreen(loanId: loan.id, initialLoan: loan),
+                        ),
+                      );
                     },
-                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                    label: Text(tr(_locale, 'sell.backHome')),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  // Nothing was stored in a demo build, so there is nothing to
-                  // print: the button is offered but dead rather than absent,
-                  // so the cashier can see the option exists and why it does
-                  // not apply (the note above the receipt block says it).
-                  child: ElevatedButton.icon(
-                    onPressed: result.isSaved ? () => _printReceipt(result, ctx) : null,
-                    icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                    label: Text(tr(_locale, 'sell.printReceipt')),
+                    icon: const Icon(Icons.badge_rounded, size: 18),
+                    label: Text(tr(_locale, 'loans.viewDossier'), style: TextStyle(fontWeight: FontWeight.w700)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.brand600,
+                      backgroundColor: const Color(0xFF7C5CFC),
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
+                SizedBox(height: 8),
               ],
-            ),
-          ],
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        context.pop();
+                      },
+                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                      label: Text(tr(_locale, 'sell.backHome')),
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    // Nothing was stored in a demo build, so there is nothing to
+                    // print: the button is offered but dead rather than absent,
+                    // so the cashier can see the option exists and why it does
+                    // not apply (the note above the receipt block says it).
+                    child: ElevatedButton.icon(
+                      onPressed: result.isSaved ? () => _printReceipt(result, ctx) : null,
+                      icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                      label: Text(tr(_locale, 'sell.printReceipt')),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.brand600,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

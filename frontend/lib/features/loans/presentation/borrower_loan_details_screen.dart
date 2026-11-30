@@ -10,6 +10,7 @@ import '../../../core/services/pdf_labels.dart';
 import '../../../core/services/pdf_report_service.dart';
 import '../../../core/services/telecom_service.dart';
 import '../../../core/l10n/locale_provider.dart';
+import '../../../core/motion/afterglow.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ui_kit.dart';
@@ -33,6 +34,11 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
   Locale get _locale => ref.read(localeProvider);
   late TabController _tabController;
   bool _unmaskNida = false;
+
+  /// The card the payment lands in. A payment changes two of its figures, and
+  /// the light is how the person at the counter sees *which* two without
+  /// reading both and subtracting.
+  final GlobalKey<AfterglowState> _balanceGlow = GlobalKey<AfterglowState>();
 
   @override
   void initState() {
@@ -171,23 +177,25 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
                       receiptNumber: 'RCP-TZ-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
                     );
 
-                    // Update Riverpod store
-                    ref.read(loansProvider.notifier).recordPayment(loan.id, rawAmount, record: newRecord);
-
-                    // Add to activity feed
-                    ref.read(activitiesProvider.notifier).addActivity(
-                      ActivityItem(
-                        icon: Icons.payments_rounded,
-                        iconColor: AppTheme.successColor,
-                        bgColor: AppTheme.successLight,
-                        title: 'Rejesho Limepokelewa · ${loan.name}',
-                        description: 'TZS ${LimsFormatters.formatNumber(rawAmount)} · $selectedChannel (${refCtrl.text.trim()})',
-                        time: 'Sasa hivi',
-                      ),
-                    );
-
                     Navigator.pop(ctx);
-                    LimsToast.show(context, 'Rejesho la TZS ${LimsFormatters.formatNumber(rawAmount)} limefanikiwa kurekodiwa!', isSuccess: true);
+
+                    void apply() => _recordPayment(
+                          loan: loan,
+                          amount: rawAmount,
+                          record: newRecord,
+                          channel: selectedChannel,
+                        );
+
+                    // The sheet is already closing. The light runs through the
+                    // card underneath it, and the two figures that moved are
+                    // glinted in turn, so "what changed" is shown rather than
+                    // left for the eye to work out.
+                    final glow = _balanceGlow.currentState;
+                    if (glow == null) {
+                      apply();
+                    } else {
+                      glow.play(apply);
+                    }
                   },
                   icon: const Icon(Icons.check_circle_rounded, size: 20),
                   label: Text(tr(_locale, 'borrower.confirmReceipt'), style: TextStyle(fontWeight: FontWeight.w800)),
@@ -202,6 +210,37 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
           );
         },
       ),
+    );
+  }
+
+  /// Writes the payment down and says so.
+  ///
+  /// Kept out of the sheet's builder because the sheet is popped before this
+  /// runs: a toast raised through the sheet's own context would look up an
+  /// ancestor of a deactivated element. The screen's context is the one that
+  /// outlives the pop.
+  void _recordPayment({
+    required LoanItem loan,
+    required int amount,
+    required LoanPaymentRecord record,
+    required String channel,
+  }) {
+    ref.read(loansProvider.notifier).recordPayment(loan.id, amount, record: record);
+    ref.read(activitiesProvider.notifier).addActivity(
+          ActivityItem(
+            icon: Icons.payments_rounded,
+            iconColor: AppTheme.successColor,
+            bgColor: AppTheme.successLight,
+            title: 'Rejesho Limepokelewa · ${loan.name}',
+            description:
+                'TZS ${LimsFormatters.formatNumber(amount)} · $channel (${record.refNumber})',
+            time: 'Sasa hivi',
+          ),
+        );
+    LimsToast.show(
+      context,
+      'Rejesho la TZS ${LimsFormatters.formatNumber(amount)} limefanikiwa kurekodiwa!',
+      isSuccess: true,
     );
   }
 
@@ -540,7 +579,17 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
                 const SizedBox(height: 14),
                 _buildDebtFollowUpControlCard(loan),
                 const SizedBox(height: 14),
-                _buildLoanFinancialsCard(loan),
+                Afterglow(
+                  key: _balanceGlow,
+                  // A horizon rising through the card, matching the sheet that
+                  // just left from the bottom of the screen.
+                  origin: AfterglowOrigin.bottom,
+                  radius: 20,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: _buildLoanFinancialsCard(loan),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 _buildQuickContactRow(loan),
               ],
@@ -861,15 +910,19 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
               ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  '${loan.paidPercent}% Repaid',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: loan.status == 'overdue' ? AppTheme.errorColor : AppTheme.brand600,
+                // The percentage moves with every payment, so it is one of the
+                // values that catches the light.
+                child: Glint(
+                  child: Text(
+                    '${loan.paidPercent}% Repaid',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: loan.status == 'overdue' ? AppTheme.errorColor : AppTheme.brand600,
+                    ),
                   ),
                 ),
               ),
@@ -903,11 +956,16 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
           Row(
             children: [
               Expanded(
-                child: _metricBox('Total Repaid', loan.formattedTotalPaidAmount, AppTheme.brand600),
+                child: _metricBox('Total Repaid', loan.formattedTotalPaidAmount, AppTheme.brand600, glint: true),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _metricBox('Remaining Balance', loan.formattedRemainingAmount, loan.remainingAmount > 0 ? AppTheme.errorColor : AppTheme.successColor),
+                child: _metricBox(
+                  'Remaining Balance',
+                  loan.formattedRemainingAmount,
+                  loan.remainingAmount > 0 ? AppTheme.errorColor : AppTheme.successColor,
+                  glint: true,
+                ),
               ),
             ],
           ),
@@ -957,7 +1015,12 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
     );
   }
 
-  Widget _metricBox(String label, String value, Color color) {
+  Widget _metricBox(String label, String value, Color color, {bool glint = false}) {
+    final figure = Text(
+      value,
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color),
+      overflow: TextOverflow.ellipsis,
+    );
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -970,11 +1033,9 @@ class _BorrowerLoanDetailsScreenState extends ConsumerState<BorrowerLoanDetailsS
         children: [
           Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppTheme.ink500)),
           const SizedBox(height: 3),
-          Text(
-            value,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color),
-            overflow: TextOverflow.ellipsis,
-          ),
+          // Only the boxes that carry a figure the payment moves are glinted;
+          // the loan price and the deposit never change, so they never light up.
+          if (glint) Glint(child: figure) else figure,
         ],
       ),
     );
