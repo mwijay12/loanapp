@@ -259,3 +259,41 @@ re-implemented natively rather than ported: **`frontend/lib/core/motion/afterglo
   a tree-sitter grammar only (syntax, not types). Run
   `cd frontend && flutter pub get && flutter test test/afterglow_test.dart`
   before shipping.
+
+## 10. GradientASCII — the light on the sign-in (added after `07228f6`)
+
+React Bits' `<GradientASCII />` is a React + WebGL component. It was asked for on
+the login screen; this app is Flutter, so it is **re-implemented, not wrapped**.
+
+- **Where it is:** `frontend/lib/core/motion/gradient_ascii.dart`.
+  `GradientAscii` (widget) + `HorizonLight` (the shader's `horizon` maths, pure
+  and unit-tested). The character pass is a single `drawAtlas` over a glyph strip
+  rendered once — ~700 `TextPainter`s per frame is a stall on a shop phone.
+- **Not ported:** mouse trail, click wave, depth-of-field mips, GPU grain.
+  Ported: palette ramp, density, flicker, drift, intro decode, tap scramble,
+  reduced motion.
+- **One deliberate deviation from the shader:** the sky is dimmed with height
+  above the arch (`1 - 0.66 * smoothstep(0, 0.55, above)`). The shader keeps the
+  sky bright to the top edge, which on a 200px hero reads as static rather than
+  as a horizon, and the headline needs a calm field under it.
+- **Bounded, like the rest of `core/motion`:** the intro runs (2.4s), the field
+  drifts for `drift` (7s by default), then the last frame stays put. A tap wakes
+  it. The stop is measured on the **clock**, not on summed `dt` — `dt` is clamped
+  at 50ms so a stalled frame cannot jump the field, and that clamp once kept the
+  ticker alive past its window. `disableAnimations` paints one still frame.
+- **Where it sits:** a 212px hero card at the top of the form on a phone
+  (`_AsciiHero`), and as the background of the wide brand panel (`_BrandPanel`,
+  which replaced the two white `_Disc`s). Both have a scrim under the words —
+  characters behind a sentence are texture, not a background for text.
+- **Demo credentials, same change:** the six demo accounts were two columns of
+  10.5px text with a tiny `USE` label. They are now tiles (role icon, role, the
+  mailbox half of the address, a check on the selected one) plus the shared
+  password as a tap-to-copy pill. Selecting a tile fills both fields; typing one
+  of the demo addresses selects it back. Still inside
+  `if (AppConstants.prefillDemoCredentials)`.
+- **Preview:** `.cache/dartparse/login-mock.cjs` (throwaway, snapshot-excluded)
+  draws the page with the same field maths via `@napi-rs/canvas`. It is a mock
+  drawn from the Dart constants, **not** a screenshot of the app.
+- **Verified:** `flutter analyze` clean, `test/gradient_ascii_test.dart` green in
+  CI (arch parts light from shadow, samples stay in 0..1 and are pure, motion off
+  is one still frame, the drift stops). The widget has not been seen on a device.

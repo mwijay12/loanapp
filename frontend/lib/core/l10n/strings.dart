@@ -222,9 +222,14 @@ const Map<String, Map<String, String>> _dictionary = {
   'login.remember': {'en': 'Remember me', 'sw': 'Nikumbuke'},
   'login.forgot': {'en': 'Forgot password?', 'sw': 'Umesahau neno la siri?'},
   'login.signIn': {'en': 'Sign in', 'sw': 'Ingia'},
+  'login.demoTitle': {'en': 'Demo accounts', 'sw': 'Akaunti za majaribio'},
   'login.demoHint': {
-    'en': 'Tap a demo account to fill the form',
-    'sw': 'Gusa akaunti ya majaribio kujaza fomu',
+    'en': 'Tap a name to fill the email and password',
+    'sw': 'Gusa jina kujaza barua pepe na neno la siri',
+  },
+  'login.demoCopied': {
+    'en': 'Demo password copied',
+    'sw': 'Neno la siri la majaribio limenakiliwa',
   },
 
   // ----------------------------------------------------------------- transfer
