@@ -151,7 +151,8 @@ jobs:
           if flutter test test/afterglow_test.dart 2>&1 | tee test.log; then
             exit 0
           fi
-          echo "::error title=flutter test::$(tail -40 test.log | tr '\n' '~' | cut -c1-1200)"
+          echo "::error title=test failure::$(awk '/\[E\]/{flag=1} flag' test.log | head -26 | tr '\n' '~' | cut -c1-1400)"
+          echo "::error title=test tail::$(tail -6 test.log | tr '\n' '~' | cut -c1-500)"
           exit 1
 
       # Split-per-abi => ~15-25 MB per APK instead of one giant
