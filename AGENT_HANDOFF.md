@@ -223,3 +223,39 @@ gaps rather than re-investigating them from zero each session.
   don't self-select gap #1 (device locking) just because the audit doc ranks
   it highest; confirm with the user, it may not match their immediate
   commercial priority.
+
+## 9. Afterglow — the success light (added after `dabba63`)
+
+The user brought a React component ("Afterglow", hairlineui.com) and asked for
+the app to be polished with it. This app is Flutter, so the effect was
+re-implemented natively rather than ported: **`frontend/lib/core/motion/afterglow.dart`**.
+
+- **What it does.** `Afterglow(GlobalKey<AfterglowState> …)` wraps one card.
+  `key.currentState!.play(update)` runs `update()` at once, takes a
+  `RepaintBoundary` picture of the old content first, then sends a band of light
+  across the element from the last press (or a named edge). The old copy is
+  punched away grain-by-grain just behind the bright front. Values wrapped in
+  `Glint` catch the light once, nearest first, after the front has passed them.
+- **Timing** lives in `AfterglowTiming` (2s total, 1.1s of travel). The front is
+  exponential — two thirds of the distance in 320ms — because a plain
+  `easeOutQuart` cleared the card in 450ms and the dissolve flashed past.
+- **No text diffing.** The React version compares every text node; Flutter has
+  no honest equivalent, so the caller wraps the few values it knows changed in
+  `Glint`. Do not try to diff render objects to automate this.
+- **Degrades honestly.** `toImage` is unavailable on some renderers (and on
+  web builds without CanvasKit); when the snapshot never arrives the light,
+  the edge and the glint still run and the content is simply not dissolved.
+  Reduced motion (`MediaQuery.disableAnimations`) runs `update()` and nothing
+  else.
+- **Where it is wired:** a recorded loan repayment (`_balanceGlow` in
+  `borrower_loan_details_screen.dart`, wrapping `_buildLoanFinancialsCard`, with
+  `Total Repaid` / `Remaining Balance` / `% Repaid` inside `Glint`), and the POS
+  success dialog (`sell_loan_screen.dart`, `autoplay: true`, receipt ID glinted).
+- **Preview:** `docs/preview/afterglow.html` (open it in a browser) is a canvas
+  redraw of the same maths, for approving the look without a Flutter build.
+  It is a mock — never describe it as the app.
+- **Not verified in this sandbox:** no Flutter SDK and no pub.dev access here, so
+  `flutter analyze` / `flutter test` could not be run. The Dart was checked with
+  a tree-sitter grammar only (syntax, not types). Run
+  `cd frontend && flutter pub get && flutter test test/afterglow_test.dart`
+  before shipping.
