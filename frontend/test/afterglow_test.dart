@@ -130,6 +130,11 @@ void main() {
     // in a widget test nothing advances the clock while the test awaits. Hold
     // the future, pump, then await it at the end.
     final light = handle.currentState!.play();
+
+    // Two pumps, not one: a ticker's first frame only fixes its start time and
+    // reports zero elapsed, so the band is at the very edge until a second
+    // frame arrives.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ShaderMask), findsOneWidget);
 
