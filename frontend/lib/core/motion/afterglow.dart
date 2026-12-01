@@ -555,8 +555,25 @@ class Glint extends StatefulWidget {
 }
 
 class _GlintState extends State<Glint> with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
+  /// Built with the widget, not with the first light.
+  ///
+  /// An earlier version created it inside the tick handler, and the shader
+  /// never appeared: starting a light does not rebuild the *outer* `Glint`
+  /// widget, so `build` kept returning the plain child and the new
+  /// `AnimatedBuilder` was never in the tree to hear the controller. Idle it
+  /// costs a ticker that is not running, which is nothing next to a layer that
+  /// silently does not exist.
+  late final AnimationController _controller;
   AfterglowScope? _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    // In `initState`, not lazily in `dispose`'s reach: creating a ticker asks
+    // `TickerMode` for its notifier, and that lookup is not legal once the
+    // element is being torn down.
+    _controller = AnimationController(vsync: this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -571,7 +588,7 @@ class _GlintState extends State<Glint> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _scope?.tick.removeListener(_onLight);
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -586,22 +603,18 @@ class _GlintState extends State<Glint> with SingleTickerProviderStateMixin {
     // the end of.
     final delay = scope.delayFor(context);
     final total = delay + AfterglowTiming.glint;
-    final controller =
-        _controller ??= AnimationController(vsync: this, duration: total);
-    controller.duration = total;
-    controller.forward(from: 0);
+    _controller
+      ..duration = total
+      ..forward(from: 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) return widget.child;
-
     return AnimatedBuilder(
-      animation: controller,
+      animation: _controller,
       child: widget.child,
       builder: (context, child) {
-        final value = controller.value;
+        final value = _controller.value;
         // Both ends are calm: before the band arrives and after it has passed,
         // the value is exactly its own widget, with no shader layer at all.
         if (value <= 0 || value >= 1) return child!;
