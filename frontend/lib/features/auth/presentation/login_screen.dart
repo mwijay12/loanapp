@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/l10n/locale_provider.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/motion/gradient_ascii.dart';
+import '../../../core/motion/motion.dart';
 import '../../../core/data/inventory_provider.dart';
 import '../../../core/services/app_permissions_service.dart';
 import '../../../core/services/api_service.dart';
@@ -22,6 +25,9 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _rememberMe = true;
   bool _isLoading = false;
+  /// Which demo identity the form currently holds, so its tile can show it is
+  /// the one that will be used. Null when the email is not one of ours.
+  String? _selectedDemo;
   // P0: no prefilled demo credentials.
   final TextEditingController _phoneCtrl = TextEditingController();
   final TextEditingController _passCtrl = TextEditingController();
@@ -33,6 +39,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (AppConstants.prefillDemoCredentials) {
       _phoneCtrl.text = 'demo.admin@example.com';
       _passCtrl.text = AppConstants.demoPassword;
+      _selectedDemo = AppConstants.demoAccounts.containsKey(_phoneCtrl.text)
+          ? _phoneCtrl.text
+          : null;
     }
     // Mtumiaji akiruka onboarding, ruhusa zinaombwa hapa (kimya, bila sheet)
     // ili zisiwakatishe baadaye wakiwa kazini.
@@ -115,8 +124,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// The demo identities are chosen, not typed.
+  ///
+  /// One tap fills both fields and marks the tile, so whoever is holding the
+  /// phone at the counter can see which identity the till is about to use
+  /// without reading an email off a screen in front of a customer.
+  void _pickDemoAccount(String email) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _selectedDemo = email;
+      _phoneCtrl.text = email;
+      _passCtrl.text = AppConstants.demoPassword;
+    });
+    FocusScope.of(context).unfocus();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(localeProvider);
+    // Wide windows get the art in the panel beside the form; a phone gets it as
+    // the first thing on the page, because there is no second column to hold it.
+    final wide = MediaQuery.sizeOf(context).width >= LimsBreakpoints.rail;
+
     final Widget form = Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
@@ -126,146 +155,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Brand Row
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        gradient: AppTheme.brandGradient,
-                        borderRadius: BorderRadius.circular(13),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x331B6EF3),
-                            blurRadius: 16,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(Icons.smartphone_rounded,
-                          color: Colors.white, size: 22),
+                if (wide) ...[
+                  const _BrandRow(),
+                  const SizedBox(height: 24),
+                  Text(
+                    tr(locale, 'login.welcome'),
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: AppTheme.ink900,
                     ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'LIMS',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: AppTheme.ink900,
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(locale, 'login.subtitle'),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.ink500,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                Text(
-                  tr(ref.watch(localeProvider), 'login.welcome'),
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: AppTheme.ink900,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  tr(ref.watch(localeProvider), 'login.subtitle'),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.ink500,
-                  ),
-                ),
-                const SizedBox(height: 22),
+                  const SizedBox(height: 22),
+                ] else ...[
+                  _AsciiHero(locale: locale),
+                  const SizedBox(height: 18),
+                ],
 
-                // P0: role pills removed — role is server-owned, never user-picked.
-
-                // Showcase only. Lists the demo identities so a visitor can get
-                // in without being handed credentials out of band. Compiled out
-                // when DEMO_MODE is not true, so a production build never shows
-                // this card.
+                // Showcase only. Six identities, each one a tap away, because
+                // the demo is the product to anyone who has not used it yet:
+                // a visitor must be able to become the manager or the auditor
+                // without being handed a password out of band. Compiled out
+                // with the flag, so a production build never shows this card.
                 if (AppConstants.prefillDemoCredentials) ...[
-                  // Only compiled in with --dart-define=DEMO_MODE=true. On a
-                  // build with Supabase configured these are real Auth users,
-                  // so the card fills the form and the password is still checked
-                  // server-side.
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${tr(ref.watch(localeProvider), 'login.demoHint')} · ${AppConstants.demoPassword}',
-                          maxLines: 2,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.ink900,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        for (final entry in AppConstants.demoAccounts.entries)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              _phoneCtrl.text = entry.key;
-                              _passCtrl.text = AppConstants.demoPassword;
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  vertical: 6, horizontal: 4),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 5,
-                                    child: Text(
-                                      entry.value['role'] ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.ink700,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 7,
-                                    child: Text(
-                                      entry.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        color: AppTheme.ink500,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'USE',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.9,
-                                      color: AppTheme.brand600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                  _DemoAccountsCard(
+                    locale: locale,
+                    selected: _selectedDemo,
+                    onPick: _pickDemoAccount,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                 ],
 
                 // Email Field.
@@ -277,7 +205,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 _buildInputField(
                   controller: _phoneCtrl,
                   icon: Icons.alternate_email_rounded,
-                  hint: tr(ref.watch(localeProvider), 'login.email'),
+                  hint: tr(locale, 'login.email'),
+                  onChanged: (value) {
+                    final next = AppConstants.demoAccounts.containsKey(value)
+                        ? value
+                        : null;
+                    if (next != _selectedDemo) {
+                      setState(() => _selectedDemo = next);
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
 
@@ -285,7 +221,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 _buildInputField(
                   controller: _passCtrl,
                   icon: Icons.lock_outline_rounded,
-                  hint: tr(ref.watch(localeProvider), 'login.password'),
+                  hint: tr(locale, 'login.password'),
                   obscure: true,
                 ),
                 const SizedBox(height: 14),
@@ -305,8 +241,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               borderRadius: BorderRadius.circular(4)),
                         ),
                         Text(
-                          tr(ref.watch(localeProvider), 'login.remember'),
-                          style: TextStyle(
+                          tr(locale, 'login.remember'),
+                          style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.ink500,
@@ -320,8 +256,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         'Contact your administrator to reset your password.',
                       ),
                       child: Text(
-                        tr(ref.watch(localeProvider), 'login.forgot'),
-                        style: TextStyle(
+                        tr(locale, 'login.forgot'),
+                        style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.brand600,
@@ -370,8 +306,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // On a wide window the form sits beside a brand panel instead of floating
     // alone in the middle of an empty page. The split is a layout decision only:
     // the same form widget, the same controllers, the same submit path.
-    if (MediaQuery.sizeOf(context).width < LimsBreakpoints.rail) return form;
-    return _LoginSplit(form: form, locale: ref.watch(localeProvider));
+    if (!wide) return form;
+    return _LoginSplit(form: form, locale: locale);
   }
 
   Widget _buildInputField({
@@ -379,6 +315,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     required IconData icon,
     required String hint,
     bool obscure = false,
+    ValueChanged<String>? onChanged,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
@@ -402,6 +339,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: TextField(
               controller: controller,
               obscureText: obscure,
+              onChanged: onChanged,
               style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -417,6 +355,405 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ],
       ),
     );
+  }
+}
+
+/// The small brand row the wide form keeps above the headline.
+class _BrandRow extends StatelessWidget {
+  const _BrandRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            gradient: AppTheme.brandGradient,
+            borderRadius: BorderRadius.circular(13),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x331B6EF3),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: const Icon(Icons.smartphone_rounded,
+              color: Colors.white, size: 22),
+        ),
+        const SizedBox(width: 10),
+        const Text(
+          'LIMS',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+            color: AppTheme.ink900,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The light on a phone: React Bits' GradientASCII over the brand blue.
+///
+/// The words sit on a scrim rather than directly on the characters. ASCII behind
+/// a sentence is beautiful in a poster and unreadable on a 360px phone: the
+/// scrim keeps the two lines at full contrast and lets the art live at the top.
+class _AsciiHero extends StatelessWidget {
+  const _AsciiHero({required this.locale});
+
+  final Locale locale;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: SizedBox(
+        height: 212,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[Color(0xFF04102E), Color(0xFF0B4FCE)],
+                ),
+              ),
+            ),
+            const GradientAscii(
+              cellSize: 15,
+              density: 0.82,
+              glyphOpacity: 0.95,
+              intro: true,
+              drift: Duration(seconds: 9),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0x0004102E), Color(0xE604102E)],
+                  stops: <double>[0.40, 1.0],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  const BrandLockup(
+                      size: 30, showTagline: true, onDark: true),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr(locale, 'login.welcome'),
+                    style: const TextStyle(
+                      fontSize: 24,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    tr(locale, 'login.subtitle'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.82),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The demo identities, as tiles you can see yourself in.
+///
+/// Before this, six accounts were printed as two columns of 10.5px text with a
+/// tiny USE label, which read as a footnote rather than as a choice — and the
+/// choice is the whole point of a demo build.
+class _DemoAccountsCard extends StatelessWidget {
+  const _DemoAccountsCard({
+    required this.locale,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final Locale locale;
+  final String? selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F3478),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bolt_rounded, size: 15, color: AppTheme.brand600),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  tr(locale, 'login.demoTitle'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.ink900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _PasswordPill(locale: locale),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            tr(locale, 'login.demoHint'),
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              fontWeight: FontWeight.w500,
+              color: AppTheme.ink500,
+            ),
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Two columns as soon as there is room: six full-width rows would
+              // push the password field off a phone screen entirely.
+              final twoUp = constraints.maxWidth >= 300;
+              final width = twoUp
+                  ? (constraints.maxWidth - 8) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in AppConstants.demoAccounts.entries)
+                    SizedBox(
+                      width: width,
+                      child: _DemoTile(
+                        email: entry.key,
+                        role: entry.value['role'] ?? '',
+                        selected: entry.key == selected,
+                        onTap: () => onPick(entry.key),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DemoTile extends StatelessWidget {
+  const _DemoTile({
+    required this.email,
+    required this.role,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String email;
+  final String role;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = _roleInk(role);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: Motion.tap,
+          curve: Motion.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.brand50 : AppTheme.surfaceMuted,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppTheme.brand600 : AppTheme.border,
+              width: selected ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(_roleIcon(role), size: 15, color: ink),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      role,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.ink900,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    // The mailbox half of the address, not the whole thing: on a
+                    // phone the domain is the part that never differs.
+                    Text(
+                      email.split('@').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.ink500,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
+                size: 16,
+                color: selected ? AppTheme.brand600 : AppTheme.ink300,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The shared demo password, tappable so nobody has to spell it to the counter.
+class _PasswordPill extends StatelessWidget {
+  const _PasswordPill({required this.locale});
+
+  final Locale locale;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        Clipboard.setData(const ClipboardData(text: AppConstants.demoPassword));
+        LimsToast.show(context, tr(locale, 'login.demoCopied'), isSuccess: true);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppTheme.brand50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.brand200),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppConstants.demoPassword,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: AppTheme.brand700,
+                fontFamily: 'monospace',
+              ),
+            ),
+            SizedBox(width: 5),
+            Icon(Icons.copy_rounded, size: 12, color: AppTheme.brand600),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _roleIcon(String role) {
+  switch (role) {
+    case UserRoles.superAdmin:
+      return Icons.shield_rounded;
+    case UserRoles.branchManager:
+      return Icons.badge_rounded;
+    case UserRoles.loanOfficer:
+      return Icons.handshake_rounded;
+    case UserRoles.storekeeper:
+      return Icons.inventory_2_rounded;
+    case UserRoles.counterCashier:
+      return Icons.point_of_sale_rounded;
+    case UserRoles.auditor:
+      return Icons.fact_check_rounded;
+    default:
+      return Icons.person_rounded;
+  }
+}
+
+Color _roleInk(String role) {
+  switch (role) {
+    case UserRoles.superAdmin:
+      return AppTheme.brand700;
+    case UserRoles.branchManager:
+      return AppTheme.accent700;
+    case UserRoles.loanOfficer:
+      return AppTheme.iconCyan;
+    case UserRoles.storekeeper:
+      return AppTheme.warningColor;
+    case UserRoles.counterCashier:
+      return AppTheme.successColor;
+    case UserRoles.auditor:
+      return AppTheme.ink600;
+    default:
+      return AppTheme.brand600;
   }
 }
 
@@ -459,20 +796,43 @@ class _BrandPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppTheme.brandGradient),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF03091F), Color(0xFF0B4FCE), Color(0xFF0A3EA3)],
+          stops: <double>[0.0, 0.62, 1.0],
+        ),
+      ),
       child: Stack(
         children: [
-          // Two soft discs instead of a blur: they give the flat gradient depth at
-          // no shader cost, and they never touch text contrast.
-          Positioned(
-            top: -90,
-            right: -70,
-            child: _Disc(size: 320, opacity: 0.10),
+          // The disc placeholders that used to sit here were a flat gradient's
+          // way of pretending to have depth. This is real depth: a field of
+          // light drawn as characters, and it costs one atlas draw a frame.
+          const Positioned.fill(
+            child: GradientAscii(
+              cellSize: 17,
+              density: 0.78,
+              glyphOpacity: 0.8,
+              intro: true,
+              drift: Duration(seconds: 12),
+            ),
           ),
-          Positioned(
-            bottom: -120,
-            left: -60,
-            child: _Disc(size: 380, opacity: 0.07),
+          // White text over characters needs a floor: strongest behind the
+          // words, thinning out towards the right where the art is.
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: <Color>[Color(0xC703091F), Color(0x1A03091F)],
+                    stops: <double>[0.0, 0.9],
+                  ),
+                ),
+              ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(48),
@@ -485,7 +845,7 @@ class _BrandPanel extends StatelessWidget {
                 const SizedBox(height: 34),
                 Text(
                   tr(locale, 'login.welcome'),
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 30,
                     height: 1.18,
                     fontWeight: FontWeight.w800,
@@ -520,25 +880,6 @@ class _BrandPanel extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Disc extends StatelessWidget {
-  const _Disc({required this.size, required this.opacity});
-
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: opacity),
       ),
     );
   }

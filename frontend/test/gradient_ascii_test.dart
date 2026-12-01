@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:loan_inventory_app/core/motion/gradient_ascii.dart';
+import 'package:loan_inventory_app/core/motion/motion.dart';
+
+/// The light is decoration, so the contract is narrow and worth pinning down:
+/// the arch really does part light from shadow, the field is a pure function of
+/// its inputs, reduced motion is one still frame rather than a slow one, and the
+/// drift stops instead of redrawing behind a login form forever.
+Widget _host(Widget child) => MediaQuery(
+      data: const MediaQueryData(size: Size(360, 640)),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(child: SizedBox(width: 320, height: 200, child: child)),
+      ),
+    );
+
+void main() {
+  tearDown(() {
+    Motion.ambientEnabled = true;
+  });
+
+  test('the arch parts light from shadow', () {
+    const light = HorizonLight(aspect: 1.6, time: 0);
+    expect(light.valueAt(0.5, 0.10), greaterThan(0.3));
+    expect(light.valueAt(0.5, 0.95), lessThan(0.05));
+  });
+
+  test('every sample is inside 0..1 and does not depend on when it is read', () {
+    const light = HorizonLight(aspect: 0.45, time: 3.5);
+    expect(light.valueAt(0.3, 0.4), light.valueAt(0.3, 0.4));
+    for (var i = 0; i <= 20; i++) {
+      for (var j = 0; j <= 20; j++) {
+        expect(light.valueAt(i / 20, j / 20), inInclusiveRange(0, 1));
+      }
+    }
+  });
+
+  test('the horizon curve stays near the lower half of the frame', () {
+    const light = HorizonLight(aspect: 1.6, time: 0);
+    expect(light.horizonV(0.5), inInclusiveRange(0.55, 0.80));
+  });
+
+  testWidgets('with motion off it is one still frame', (tester) async {
+    Motion.ambientEnabled = false;
+    await tester.pumpWidget(_host(const GradientAscii()));
+
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(tester.hasRunningAnimations, isFalse);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('it drifts, then rests instead of redrawing forever',
+      (tester) async {
+    await tester.pumpWidget(
+      _host(const GradientAscii(drift: Duration(milliseconds: 300))),
+    );
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
+
+    // Intro (2.4s) plus the drift, and then the last frame stays put.
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+}
