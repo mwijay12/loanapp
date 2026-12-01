@@ -200,6 +200,22 @@ const Map<String, Map<String, String>> _dictionary = {
 
   // The stock list is every branch's, so the header cannot name one.
   'stock.allBranches': {'en': 'All branches', 'sw': 'Matawi yote'},
+  // The inventory shelf. Its search field used to be English-only, and its two
+  // counts were glued together with a literal middot in the widget.
+  'stock.searchHint': {
+    'en': 'Search model, SKU or variant...',
+    'sw': 'Tafuta modeli, SKU au aina...',
+  },
+  'stock.countLine': {
+    'en': '{models} models \u00b7 {units} units',
+    'sw': 'modeli {models} \u00b7 vifaa {units}',
+  },
+  'stock.emptyTitle': {'en': 'Nothing matches', 'sw': 'Hakuna kinacholingana'},
+  'stock.emptyBody': {
+    'en': 'Try another word, or clear the filter to see the whole shelf.',
+    'sw': 'Jaribu neno lingine, au ondoa kichujio ili kuona rafu nzima.',
+  },
+  'stock.clearFilters': {'en': 'Clear filters', 'sw': 'Ondoa vichujio'},
   'nav.inventory': {'en': 'Inventory', 'sw': 'Stoo'},
   'nav.loans': {'en': 'Loans', 'sw': 'Mikopo'},
   // The door a Storekeeper gets instead of Loans. It is not a rename of

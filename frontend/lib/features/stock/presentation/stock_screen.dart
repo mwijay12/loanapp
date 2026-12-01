@@ -1242,232 +1242,486 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     );
   }
 
+  // ------------------------------------------------------------------ scroll
+  //
+  // This page used to be one ListView carrying its own header, which meant the
+  // title, the search field and the filter row all left the screen together,
+  // and getting back to search cost a full scroll to the top. Its body was
+  // eager as well: list mode spread every product into the children list and
+  // grid mode used a shrink-wrapped GridView, so a 200-model shelf built 200
+  // cards before the first frame finished.
+  //
+  // It is lazy slivers now, and a thin bar slides in over the content once the
+  // big header is gone: title, count, search and the list/grid switch in 56px,
+  // always within reach. The bar is painted over the scroll view instead of
+  // being a sliver, so appearing costs no layout jump - nothing below it moves
+  // when it fades in.
+  final ScrollController _scroll = ScrollController();
+  final FocusNode _searchFocus = FocusNode();
+  bool _barVisible = false;
+
+  /// Where the big header has slid under the bar: its block is roughly
+  /// 16 + 58 + 16 + 48 + 12 + 36, and the bar should already be solid by then.
+  static const double _barAt = 96;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    // The search controller was never disposed: leaving the tab mid-word leaked
+    // it, and so did every rebuild of the filter row.
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _searchFocus.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final visible = _scroll.offset > _barAt;
+    // Guarded so a long flick does not setState on every pixel.
+    if (visible != _barVisible) setState(() => _barVisible = visible);
+  }
+
+  /// The bar's search button: scroll home first, then hand the field the
+  /// cursor, so the keyboard is already up when the field arrives. Focusing an
+  /// unmounted field does nothing, which is why the order matters.
+  Future<void> _toSearch() async {
+    await _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+    _searchFocus.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final allProducts = ref.watch(inventoryProvider);
-    final products = _getFilteredProducts(allProducts);
+    final locale = ref.watch(localeProvider);
+    final products = _getFilteredProducts(ref.watch(inventoryProvider));
     final totalUnits = _calculateTotalUnits(products);
+    final canAdd = UserRoles.canManageStock(ref.read(userRoleProvider));
+    final filtered = _selectedFilter != 'all' || _searchQuery.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 120),
+        bottom: false,
+        child: Stack(
+          // Expand, not the default loose fit: the scroll view has to be given
+          // the full box, and a loose Stack leaves it to guess.
+          fit: StackFit.expand,
           children: [
-            // Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        // Was the literal string 'Kariakoo Branch', so a
-                        // Mbagala storekeeper opened his own stockroom and read
-                        // another branch's name over it. The list below is every
-                        // branch's stock (232 units, not Kariakoo's 63), so the
-                        // header now says that instead of naming one.
-                        '${tr(ref.watch(localeProvider), 'stock.allBranches')}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.ink500,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Inventory',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.6,
-                          color: AppTheme.ink900,
-                        ),
-                      ),
-                    ],
+            CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _headerRow(locale, canAdd),
+                        const SizedBox(height: 16),
+                        _searchField(locale),
+                        const SizedBox(height: 12),
+                        _filterRow(),
+                        const SizedBox(height: 12),
+                        _countRow(locale, products.length, totalUnits),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                if (UserRoles.canManageStock(ref.read(userRoleProvider)))
-                  ElevatedButton.icon(
-                    onPressed: _showAddPhoneModal,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add Phone',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 13)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.brand600,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
+                if (products.isEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                    sliver: SliverToBoxAdapter(child: _emptyState(locale, filtered)),
+                  )
+                else if (_view == CollectionView.grid)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
+                    sliver: SliverGrid.builder(
+                      // Max width rather than a column count: a phone gets the
+                      // same 155x199 tile the old fixed two-column grid produced,
+                      // and a tablet window gets four columns instead of two
+                      // enormous ones.
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 210,
+                        childAspectRatio: 0.78,
+                        crossAxisSpacing: 14,
+                        mainAxisSpacing: 14,
+                      ),
+                      itemCount: products.length,
+                      itemBuilder: (_, i) => _buildProductTile(products[i]),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    // 24, not 120: the floating dock lives in the shell's
+                    // bottomNavigationBar, so the body already ends above it and
+                    // the old number was a screen of dead scroll.
+                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
+                    sliver: SliverList.builder(
+                      itemCount: products.length,
+                      itemBuilder: (_, i) => _buildProductCard(products[i]),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 18),
-
-            // Search Bar
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0A0F3478),
-                    blurRadius: 16,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  const Icon(Icons.search_rounded,
-                      size: 20, color: Color(0xFF9AA8BF)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchCtrl,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.ink900),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        hintText: 'Search phones, SKUs…',
-                        hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF9AA8BF),
-                            fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ),
-                  if (_searchQuery.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    ),
-                ],
-              ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _pinnedBar(locale, products.length, totalUnits),
             ),
-            const SizedBox(height: 14),
-
-            // Filter Chips Row
-            SizedBox(
-              height: 36,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _filterOptions.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, idx) {
-                  final opt = _filterOptions[idx];
-                  final isSelected = _selectedFilter == opt['id'];
-                  return InkWell(
-                    onTap: () => setState(() => _selectedFilter = opt['id']!),
-                    borderRadius: BorderRadius.circular(99),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: isSelected ? AppTheme.brand600 : Colors.white,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppTheme.brand600
-                              : const Color(0xFFE2E8F0),
-                        ),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: AppTheme.brand600.withOpacity(0.3),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Text(
-                        opt['label']!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isSelected ? Colors.white : AppTheme.ink500,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Counter text and the list / grid switch
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${products.length} models · $totalUnits units',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF9AA8BF),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ViewToggle(
-                  view: _view,
-                  locale: ref.watch(localeProvider),
-                  onChanged: (v) => setState(() => _view = v),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            // Products List
-            if (products.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(32),
-                alignment: Alignment.center,
-                child: const Text(
-                  'No products match your search.',
-                  style: TextStyle(fontSize: 13, color: AppTheme.ink500),
-                ),
-              )
-            else if (_view == CollectionView.grid)
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 0.78,
-                ),
-                itemCount: products.length,
-                itemBuilder: (_, i) => _buildProductTile(products[i]),
-              )
-            else
-              ...products.map((p) => _buildProductCard(p)),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _headerRow(Locale locale, bool canAdd) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                // Not the literal 'Kariakoo Branch': a Mbagala storekeeper
+                // opened his own stockroom and read another branch's name over
+                // a list of every branch's stock.
+                tr(locale, 'stock.allBranches'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.ink500,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Inventory',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
+                  color: AppTheme.ink900,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (canAdd) ...[
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: _showAddPhoneModal,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text(
+              'Add Phone',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.brand600,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              elevation: 0,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _searchField(Locale locale) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _searchQuery.isEmpty
+              ? const Color(0xFFE2E8F0)
+              : AppTheme.brand600.withOpacity(0.45),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F3478),
+            blurRadius: 16,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          const Icon(Icons.search_rounded, size: 20, color: Color(0xFF9AA8BF)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              focusNode: _searchFocus,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _searchFocus.unfocus(),
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.ink900,
+              ),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                hintText: tr(locale, 'stock.searchHint'),
+                hintStyle: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF9AA8BF),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+          if (_searchQuery.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.close_rounded, size: 18),
+              onPressed: () {
+                _searchCtrl.clear();
+                setState(() => _searchQuery = '');
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterRow() {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _filterOptions.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, idx) {
+          final opt = _filterOptions[idx];
+          final isSelected = _selectedFilter == opt['id'];
+          return InkWell(
+            onTap: () => setState(() => _selectedFilter = opt['id']!),
+            borderRadius: BorderRadius.circular(99),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: isSelected ? AppTheme.brand600 : Colors.white,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: isSelected ? AppTheme.brand600 : const Color(0xFFE2E8F0),
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: AppTheme.brand600.withOpacity(0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                opt['label']!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? Colors.white : AppTheme.ink500,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _countRow(Locale locale, int models, int units) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            trf(locale, 'stock.countLine', {'models': models, 'units': units}),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF9AA8BF),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ViewToggle(
+          view: _view,
+          locale: locale,
+          onChanged: (v) => setState(() => _view = v),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyState(Locale locale, bool filtered) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(22, 28, 22, 26),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE8EEF7)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F6FF),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: const Icon(
+              Icons.search_off_rounded,
+              size: 22,
+              color: Color(0xFF3E8BFF),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tr(locale, 'stock.emptyTitle'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              color: AppTheme.ink900,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            tr(locale, 'stock.emptyBody'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              fontWeight: FontWeight.w500,
+              color: AppTheme.ink500,
+            ),
+          ),
+          if (filtered) ...[
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _searchQuery = '';
+                  _selectedFilter = 'all';
+                });
+              },
+              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+              label: Text(tr(locale, 'stock.clearFilters')),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.brand600,
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pinnedBar(Locale locale, int models, int units) {
+    return IgnorePointer(
+      ignoring: !_barVisible,
+      child: AnimatedOpacity(
+        opacity: _barVisible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        child: Container(
+          height: 56,
+          padding: const EdgeInsets.only(left: 18),
+          decoration: const BoxDecoration(
+            color: AppTheme.canvas,
+            border: Border(bottom: BorderSide(color: Color(0xFFE8EEF7))),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x0A0F3478),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Inventory',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.3,
+                        color: AppTheme.ink900,
+                      ),
+                    ),
+                    Text(
+                      trf(locale, 'stock.countLine',
+                          {'models': models, 'units': units}),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF9AA8BF),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: tr(locale, 'stock.searchHint'),
+                onPressed: _toSearch,
+                icon: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppTheme.ink900,
+                ),
+              ),
+              ViewToggle(
+                view: _view,
+                locale: locale,
+                onChanged: (v) => setState(() => _view = v),
+              ),
+              const SizedBox(width: 14),
+            ],
+          ),
         ),
       ),
     );
@@ -1479,6 +1733,10 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        // A hairline, the same one the grid tiles already carried: a white card
+        // on a near-white canvas relied on its shadow alone at the edges, which
+        // on a cheap panel reads as a smudge rather than an edge.
+        border: Border.all(color: const Color(0xFFF1F5F9)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0C0F3478),
