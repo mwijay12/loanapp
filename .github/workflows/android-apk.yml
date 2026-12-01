@@ -151,7 +151,7 @@ jobs:
           if flutter test test/afterglow_test.dart 2>&1 | tee test.log; then
             exit 0
           fi
-          echo "::error title=test failure::$(awk '/\[E\]/{flag=1} flag' test.log | head -26 | tr '\n' '~' | cut -c1-1400)"
+          echo "::error title=test failure::$(grep -a -E 'Expected:|Actual:|Which:|EXCEPTION|timed out|The test description' test.log | head -14 | tr '\n' '~' | cut -c1-1400)"
           echo "::error title=test tail::$(tail -6 test.log | tr '\n' '~' | cut -c1-500)"
           exit 1
 
