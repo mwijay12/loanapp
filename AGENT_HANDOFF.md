@@ -303,3 +303,48 @@ the login screen; this app is Flutter, so it is **re-implemented, not wrapped**.
   screenshot of the app** — fonts and spacing are close, not exact.
 - **Verified:** `flutter analyze` clean and the motion tests green in CI. The
   widget has not been seen on a device.
+
+## 11. The blank dashboard, and the app icon (added after `973241a`)
+
+### Why a Branch Manager's home was its greeting and nothing else
+
+`Entrance` (`frontend/lib/core/motion/motion_widgets.dart`) built its child like
+this:
+
+```dart
+final t = _slice.evaluate(_controller);   // 0 on the first build
+if (t >= 1.0) return widget.child;
+return Opacity(opacity: t, ...);
+```
+
+Nothing listened to `_controller`, so the widget never rebuilt while the arrival
+ran. The card was painted once at `t = 0` — fully transparent — and only became
+visible when *something else* rebuilt the screen (a live counter ticking, the
+greeting's 30-second timer). On a page that did not rebuild, the body stayed at
+opacity 0 forever while the sticky header, which is outside the `Entrance`,
+rendered normally. That is the "just Good afternoon" screen. `DashPage` wraps
+every dashboard child in an `Entrance`, so every role was one quiet frame away
+from the same thing.
+
+Fixed by wrapping the builder in an `AnimatedBuilder` (child passed through, not
+rebuilt), and by treating a muted ticker (`TickerMode.of(context) == false`) as
+"arrive immediately" instead of "wait forever". `test/motion_test.dart` now pins
+it: an `Entrance` in a host that never rebuilds must be opaque after its
+duration, and that test is in the CI step.
+
+### App icon
+
+`android/app/src/main/res/` now carries a drawn icon: a white device with a dark
+glass and the horizon light rising inside it, on the brand ramp.
+
+- Legacy `mipmap-*/ic_launcher.png` (48/72/96/144/192) — full-bleed, masked by
+  the launcher.
+- Adaptive (`mipmap-anydpi-v26/ic_launcher.xml`): `@drawable/ic_launcher_background`
+  (the same ramp as a gradient shape) + `mipmap-*/ic_launcher_foreground.png`
+  (108/162/216/288/324), with the mark inside the middle 66% so no launcher mask
+  can clip it.
+- Source: `.cache/dartparse/icon.cjs` (throwaway, snapshot-excluded,
+  `@napi-rs/canvas`). `docs/preview/app-icon.png` is the proof sheet: the mark at
+  320, 144, 96, 72 and 48 px, plus a circular mask preview.
+- Nothing is drawn by hand at each density — the master is 1024px and every size
+  is a resample of it, so the small ones cannot drift from the large one.

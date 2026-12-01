@@ -21,6 +21,26 @@ void main() {
     Motion.ambientEnabled = true;
   });
 
+  testWidgets('an arrival finishes even when nothing else rebuilds',
+      (tester) async {
+    // The regression this pins down: Entrance used to evaluate its curve once
+    // and hand back Opacity(0), with nothing listening to the controller. Any
+    // screen that was not rebuilding for another reason stayed blank below its
+    // header - a Branch Manager's home showed its greeting and nothing else.
+    await tester.pumpWidget(_host(
+      const Entrance(child: Text('card')),
+    ));
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final opacities = tester.widgetList<Opacity>(find.byType(Opacity)).toList();
+    for (final o in opacities) {
+      expect(o.opacity, greaterThan(0.99));
+    }
+    expect(find.text('card'), findsOneWidget);
+  });
+
   testWidgets('a metric counts to the figure and stops there', (tester) async {
     await tester.pumpWidget(_host(
       CountUp(
