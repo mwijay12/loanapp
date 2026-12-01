@@ -70,7 +70,10 @@ class _EntranceState extends State<Entrance>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (Motion.enabled(context)) {
+    // An offstage route has its tickers muted; starting one there leaves the
+    // content at opacity 0 for as long as the route stays offstage. Arriving
+    // immediately is the honest reading of "not on screen yet".
+    if (Motion.enabled(context) && TickerMode.of(context)) {
       _controller.forward();
     } else {
       // Arrived, not animated: the child is at its final position on the first
@@ -88,14 +91,28 @@ class _EntranceState extends State<Entrance>
 
   @override
   Widget build(BuildContext context) {
-    final t = _slice.evaluate(_controller);
-    if (t >= 1.0) return widget.child;
-    return Opacity(
-      opacity: t.clamp(0.0, 1.0),
-      child: Transform.translate(
-        offset: Offset(0, (1 - t) * widget.rise),
-        child: widget.child,
-      ),
+    // The controller has to be *listened to*. This build used to evaluate the
+    // curve once and return `Opacity(0)`: nothing rebuilt while the animation
+    // ran, so a card only became visible when something unrelated happened to
+    // rebuild the screen — which is how a Branch Manager's home ended up as its
+    // greeting over an empty page, and the same page was fine again the moment
+    // a live counter ticked.
+    return AnimatedBuilder(
+      animation: _controller,
+      // Passed through, not rebuilt: an arrival must not rebuild the card it is
+      // arriving with.
+      child: widget.child,
+      builder: (context, child) {
+        final t = _slice.evaluate(_controller);
+        if (t >= 1.0) return child!;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * widget.rise),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

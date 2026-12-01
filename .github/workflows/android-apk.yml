@@ -142,14 +142,14 @@ jobs:
 
       # The motion contract: the update lands on the same frame the caller
       # asked for, the light ends on its own, reduced motion is genuinely still,
-      # and the ASCII field parts light from shadow and then rests. Two named
-      # files, so a red test here is about this work and not about an unrelated
-      # screen.
+      # an arrival finishes without help, and the ASCII field parts light from
+      # shadow and then rests. Named files, so a red test here is about this
+      # work and not about an unrelated screen.
       - name: Test the motion contract
         shell: bash
         run: |
           set -o pipefail
-          if flutter test test/afterglow_test.dart test/gradient_ascii_test.dart 2>&1 | tee test.log; then
+          if flutter test test/afterglow_test.dart test/gradient_ascii_test.dart test/motion_test.dart 2>&1 | tee test.log; then
             exit 0
           fi
           echo "::error title=test failure::$(grep -a -E 'Expected:|Actual:|Which:|EXCEPTION|timed out|The test description' test.log | head -14 | tr '\n' '~' | cut -c1-1400)"
