@@ -117,11 +117,41 @@ jobs:
           print("dart-defines written for: %s" % ", ".join(sorted(out)))
           PY
 
+      # Static analysis, before the compiler.
+      #
+      # Two reasons this is a step of its own. First, an analyzer error is a
+      # compile error: failing here says *which file and line* instead of
+      # leaving a 40-line Gradle stack trace. Second, the failure is echoed as
+      # an `::error` annotation, and annotations come back through the checks
+      # API — which is readable from anywhere, unlike the raw job log (that
+      # lives in Azure blob storage, out of reach of the restricted sandboxes
+      # some of this repo's maintenance runs in).
+      #
+      # Infos and warnings are not failures: only `lib/` is analysed, because
+      # that is what the APK compiles, and the tests are not in the APK.
+      - name: Analyse Dart
+        shell: bash
+        run: |
+          set -o pipefail
+          if flutter analyze lib --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log; then
+            exit 0
+          fi
+          echo "::error title=flutter analyze::$(tail -40 analyze.log | tr '\n' '~' | cut -c1-1200)"
+          exit 1
+
       # Split-per-abi => ~15-25 MB per APK instead of one giant
       # universal APK. Real phones need the arm64-v8a file.
       # Single line on purpose: no shell line-continuation to get mangled.
       - name: Build release APK (split per ABI)
-        run: flutter build apk --release --split-per-abi --dart-define-from-file=dart_defines.json
+        shell: bash
+        run: |
+          set -o pipefail
+          if flutter build apk --release --split-per-abi --dart-define-from-file=dart_defines.json 2>&1 | tee build.log; then
+            exit 0
+          fi
+          echo "::error title=Dart errors::$(grep -E '(Error|error):' build.log | head -8 | tr '\n' '~' | cut -c1-1200)"
+          echo "::error title=Build tail::$(tail -30 build.log | tr '\n' '~' | cut -c1-1200)"
+          exit 1
 
       - name: Remove dart-defines file
         if: always()
