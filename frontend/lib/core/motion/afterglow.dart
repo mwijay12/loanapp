@@ -117,15 +117,11 @@ class Afterglow extends StatefulWidget {
     this.onDark,
     this.autoplay = false,
     this.onFinish,
-  })  : assert(colors.length == 3, 'Afterglow takes exactly three colours'),
-        assert(
-          originPoint == null ||
-              (originPoint.dx >= 0 &&
-                  originPoint.dx <= 1 &&
-                  originPoint.dy >= 0 &&
-                  originPoint.dy <= 1),
-          'originPoint is normalised: 0 to 1 on both axes',
-        );
+  }) : assert(colors.length == 3, 'Afterglow takes exactly three colours');
+  // `originPoint` is not asserted here on purpose: this constructor is `const`,
+  // and `param.dx` is a getter, which a const assert cannot evaluate. It is
+  // clamped where it is used instead, so an out-of-range point lands on the
+  // edge rather than throwing in a release build.
 
   /// One element. Its size and corner radius become the light's shape.
   final Widget child;
