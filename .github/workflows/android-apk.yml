@@ -140,6 +140,20 @@ jobs:
           echo "::error title=analysis tail::$(tail -8 analyze.log | tr '\n' '~' | cut -c1-900)"
           exit 1
 
+      # The motion contract: the update lands on the same frame the caller
+      # asked for, the light ends on its own, and reduced motion is genuinely
+      # still. One file, so a red test here is about this change and not about
+      # an unrelated screen.
+      - name: Test the motion contract
+        shell: bash
+        run: |
+          set -o pipefail
+          if flutter test test/afterglow_test.dart 2>&1 | tee test.log; then
+            exit 0
+          fi
+          echo "::error title=flutter test::$(tail -40 test.log | tr '\n' '~' | cut -c1-1200)"
+          exit 1
+
       # Split-per-abi => ~15-25 MB per APK instead of one giant
       # universal APK. Real phones need the arm64-v8a file.
       # Single line on purpose: no shell line-continuation to get mangled.
