@@ -772,7 +772,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       setState(() => _savingPhoto = false);
       final reason = service.lastError;
       if (reason == null) return; // the person closed the picker
-      LimsToast.show(context, tr(locale, 'set.photoFailed'), isError: true);
+      // Say *why*. AvatarService already distinguishes "no database in this
+      // build", "the picker would not open", "the avatars bucket has not been
+      // created" and "the upload was rejected" — and this screen used to throw
+      // all four away and show the same "photo failed", which reads exactly
+      // like a button that does nothing.
+      LimsToast.show(
+        context,
+        '${tr(locale, 'set.photoFailed')}: $reason',
+        isError: true,
+      );
       return;
     }
     await _commit(locale, url, service);

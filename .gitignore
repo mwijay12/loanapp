@@ -11,3 +11,7 @@ frontend/.flutter-plugins-dependencies
 # Supabase CLI scratch: linked-project.json pins a project ref and is
 # machine-specific, so it does not belong in the repo.
 backend/supabase/.temp/
+
+# Throwaway scratch: canvas render harnesses, node_modules for a one-off script,
+# and probe files. Nothing here is part of the app.
+.cache/
