@@ -192,8 +192,20 @@ class _GradientAsciiState extends State<GradientAscii>
     // Rests at the end. A still frame behind a login form is the point; a
     // ticker that never stops is the battery drain that made this app feel
     // slow on a shop phone.
+    //
+    // Measured on the clock, not on the accumulated `dt`: `dt` is clamped so a
+    // stalled frame cannot jump the field, which also means a long stall would
+    // otherwise keep the ticker alive past its window. If the window closes
+    // mid-decode, the field is completed before it stops, so the resting frame
+    // is never a half-drawn one.
     final bool drifting = elapsed < widget.drift + _introLength;
-    if (!drifting && _burstAt == null && _intro >= 1) _stop();
+    if (!drifting && _burstAt == null) {
+      if (_intro < 1) {
+        _intro = 1;
+        if (mounted) setState(() {});
+      }
+      _stop();
+    }
   }
 
   void _onTapDown(TapDownDetails details) {
