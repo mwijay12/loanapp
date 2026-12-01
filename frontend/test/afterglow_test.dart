@@ -126,7 +126,10 @@ void main() {
       ),
     ));
 
-    await handle.currentState!.play();
+    // Not awaited before the pump: `play` completes when the light ends, and
+    // in a widget test nothing advances the clock while the test awaits. Hold
+    // the future, pump, then await it at the end.
+    final light = handle.currentState!.play();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ShaderMask), findsOneWidget);
 
@@ -134,5 +137,6 @@ void main() {
     // Back to a plain Text: a shader left in the tree would cost a layer on
     // every frame for the rest of the screen's life.
     expect(find.byType(ShaderMask), findsNothing);
+    await light;
   });
 }
