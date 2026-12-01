@@ -422,7 +422,7 @@ class _AsciiHero extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: <Color>[Color(0xFF04102E), Color(0xFF0B4FCE)],
+                  colors: <Color>[Color(0xFF04102E), Color(0xFF07205C)],
                 ),
               ),
             ),
@@ -439,7 +439,7 @@ class _AsciiHero extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: <Color>[Color(0x0004102E), Color(0xE604102E)],
-                  stops: <double>[0.40, 1.0],
+                  stops: <double>[0.52, 1.0],
                 ),
               ),
             ),
@@ -617,16 +617,41 @@ class _DemoTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(_roleIcon(role), size: 15, color: ink),
+              // The check rides on the badge instead of sitting at the end of
+              // the row: a trailing icon cost ~24px of the 88px a role like
+              // "Branch Manager" needs, and an ellipsised role name in a list of
+              // roles is the one thing this card cannot afford.
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Icon(_roleIcon(role), size: 14, color: ink),
+                  ),
+                  if (selected)
+                    Positioned(
+                      right: -3,
+                      bottom: -3,
+                      child: Container(
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand600,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: const Icon(Icons.check_rounded,
+                            size: 9, color: Colors.white),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,13 +685,6 @@ class _DemoTile extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              Icon(
-                selected
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked,
-                size: 16,
-                color: selected ? AppTheme.brand600 : AppTheme.ink300,
               ),
             ],
           ),
@@ -800,8 +818,8 @@ class _BrandPanel extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF03091F), Color(0xFF0B4FCE), Color(0xFF0A3EA3)],
-          stops: <double>[0.0, 0.62, 1.0],
+          colors: <Color>[Color(0xFF03091F), Color(0xFF061A47), Color(0xFF0A3EA3)],
+          stops: <double>[0.0, 0.72, 1.0],
         ),
       ),
       child: Stack(

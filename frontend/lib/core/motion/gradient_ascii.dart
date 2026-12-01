@@ -372,7 +372,15 @@ class HorizonLight {
     final sky = _lerp(0.55, 1.0, _smoothstep(0.2, 0.95, spread));
 
     final blend = _smoothstep(0.18, 0.62, edge);
-    return _lerp(rim, sky, blend).clamp(0.0, 1.0);
+    final light = _lerp(rim, sky, blend);
+
+    // Deliberate departure from the shader: it lets the sky stay bright all the
+    // way to the top edge, which on a 200px hero reads as static rather than as
+    // a horizon. Falling off with height above the arch puts the source back on
+    // the curve and leaves the top of the frame calm enough to hold a headline.
+    final above = (0.5 - arch) - v;
+    final falloff = 1 - 0.66 * _smoothstep(0.0, 0.55, above);
+    return (light * falloff).clamp(0.0, 1.0);
   }
 
   /// Where the dark curve sits at `u`, as a normalised `v`. May fall outside

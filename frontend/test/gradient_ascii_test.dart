@@ -21,10 +21,18 @@ void main() {
     Motion.ambientEnabled = true;
   });
 
-  test('the arch parts light from shadow', () {
+  test('light peaks above the arch, calms at the top, dies in the shadow', () {
     const light = HorizonLight(aspect: 1.6, time: 0);
-    expect(light.valueAt(0.5, 0.10), greaterThan(0.3));
-    expect(light.valueAt(0.5, 0.95), lessThan(0.05));
+    final mid = light.valueAt(0.5, 0.30);
+    final top = light.valueAt(0.5, 0.02);
+    final shadow = light.valueAt(0.5, 0.95);
+
+    // The band sits above the curve and fades upward, so the headline at the
+    // top of the hero has a calm field under it rather than a wall of glyphs.
+    expect(mid, greaterThan(top));
+    expect(top, greaterThan(shadow));
+    expect(mid, greaterThan(0.2));
+    expect(shadow, lessThan(0.05));
   });
 
   test('every sample is inside 0..1 and does not depend on when it is read', () {
