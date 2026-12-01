@@ -19,6 +19,18 @@ const List<Color> gradientAsciiColors = <Color>[
 /// Dimmest to brightest. A brighter cell picks a character further along.
 const String gradientAsciiCharacters = ' =+xX0S8#@';
 
+/// Which shape the light takes.
+enum AsciiShape {
+  /// React Bits' default: a glowing arch with a dark curve under it. For a
+  /// card-sized piece of artwork with a shape of its own.
+  horizon,
+
+  /// A curtain of light hanging from the top edge that dissolves into the page
+  /// below it. For a full-bleed backdrop, where the shape *is* the page and the
+  /// content has to read straight through it.
+  veil,
+}
+
 /// A Flutter port of React Bits' `<GradientASCII />`.
 ///
 /// The original is React plus WebGL: one fragment shader draws a shape of light
@@ -47,6 +59,7 @@ class GradientAscii extends StatefulWidget {
     super.key,
     this.colors = gradientAsciiColors,
     this.characters = gradientAsciiCharacters,
+    this.shape = AsciiShape.horizon,
     this.cellSize = 18,
     this.density = 0.8,
     this.glyphOpacity = 0.85,
@@ -67,6 +80,9 @@ class GradientAscii extends StatefulWidget {
 
   /// Characters from dimmest to brightest.
   final String characters;
+
+  /// Arch on a card, or a curtain behind a page. See [AsciiShape].
+  final AsciiShape shape;
 
   /// Height of one character cell, in logical pixels.
   final double cellSize;
@@ -298,6 +314,7 @@ class _GradientAsciiState extends State<GradientAscii>
         child: RepaintBoundary(
           child: CustomPaint(
             painter: _AsciiPainter(
+              shape: widget.shape,
               colors: widget.colors,
               density: widget.density,
               glyphOpacity: widget.glyphOpacity,
@@ -395,8 +412,40 @@ class HorizonLight {
       -0.17 - 0.2 * x * x + 0.02 * math.sin(time * 0.6);
 }
 
+/// The curtain behind a page: brightest at the top edge, gone before the content
+/// starts, with a slow breath in the middle so it is not a flat gradient.
+@immutable
+class VeilLight {
+  const VeilLight({required this.time, this.softness = 0.5});
+
+  final double time;
+  final double softness;
+
+  double valueAt(double u, double v) {
+    // Where the curtain has finished falling. Kept high on the page on purpose:
+    // the characters are the top of the screen, and everything the person is
+    // meant to *read* starts below them. Reaching further turns a heading into
+    // something to squint through.
+    final reach = _lerp(0.22, 0.60, softness);
+    // Falls away downwards, and also dims into the very top edge: the bloom
+    // sits a little below the status bar, not against the bezel.
+    final fall = 1 - _smoothstep(-0.05, reach, v);
+    final crown = _smoothstep(-0.10, 0.12, v);
+    // Corners stay out of it, or the light reads as a rectangle.
+    final dx = (u - 0.5).abs() * 2;
+    final edge = 1 - 0.72 * math.pow(dx, 1.35).toDouble();
+    // Air. Two slow waves; never enough to read as movement.
+    final air = 0.78 +
+        0.22 *
+            math.sin(u * 6.1 + time * 0.33) *
+            math.sin(v * 4.2 - time * 0.21);
+    return (fall * crown * edge * air).clamp(0.0, 1.0);
+  }
+}
+
 class _AsciiPainter extends CustomPainter {
   _AsciiPainter({
+    required this.shape,
     required this.colors,
     required this.density,
     required this.glyphOpacity,
@@ -417,6 +466,7 @@ class _AsciiPainter extends CustomPainter {
     required this.burstAge,
   });
 
+  final AsciiShape shape;
   final List<Color> colors;
   final double density;
   final double glyphOpacity;
@@ -440,6 +490,12 @@ class _AsciiPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final palette = _palette(colors);
+    if (shape == AsciiShape.veil) {
+      final veil = VeilLight(time: time, softness: softness);
+      _paintVeil(canvas, size, palette);
+      _paintGlyphs(canvas, size, veil.valueAt, palette);
+      return;
+    }
     final light = HorizonLight(
       aspect: size.width / size.height,
       time: time,
@@ -448,7 +504,27 @@ class _AsciiPainter extends CustomPainter {
       flow: flow,
     );
     _paintLight(canvas, size, light, palette);
-    _paintGlyphs(canvas, size, light, palette);
+    _paintGlyphs(canvas, size, light.valueAt, palette);
+  }
+
+  /// A curtain from the top edge: a wash that thins out on its way down, then
+  /// nothing. No arch and no rim — the page is the shape here.
+  void _paintVeil(Canvas canvas, Size size, List<Color> palette) {
+    // A bloom, not a sheet: the colour is strongest where the characters are
+    // densest and there is no edge where it stops.
+    final centre = Offset(size.width * 0.5, size.height * 0.10);
+    final wash = Paint()
+      ..shader = ui.Gradient.radial(
+        centre,
+        size.height * 0.85,
+        <Color>[
+          palette[0].withValues(alpha: 0.5 * gradientOpacity),
+          palette[3 % palette.length].withValues(alpha: 0.12 * gradientOpacity),
+          palette[0].withValues(alpha: 0),
+        ],
+        <double>[0, 0.45, 1],
+      );
+    canvas.drawRect(Offset.zero & size, wash);
   }
 
   /// The wash the characters sit on: a sky gradient clipped to above the arch,
@@ -524,7 +600,7 @@ class _AsciiPainter extends CustomPainter {
   void _paintGlyphs(
     Canvas canvas,
     Size size,
-    HorizonLight light,
+    double Function(double u, double v) valueAt,
     List<Color> palette,
   ) {
     final image = atlas;
@@ -552,7 +628,7 @@ class _AsciiPainter extends CustomPainter {
       final v = cy / size.height;
       for (var col = 0; col < cols; col++) {
         final cx = offX + (col + 0.5) * cellW;
-        final value = light.valueAt(cx / size.width, v);
+        final value = valueAt(cx / size.width, v);
         if (value < 0.04) continue;
 
         final level = _hash(col * 1.73 + 4.1, row * 1.73);
@@ -627,8 +703,9 @@ class _AsciiPainter extends CustomPainter {
       old.intro != intro ||
       old.burstAge != burstAge ||
       old.atlas != atlas ||
-      old.cellSize != cellSize ||
+      old.shape != shape ||
       old.colors != colors ||
+      old.cellSize != cellSize ||
       old.density != density ||
       old.flicker != flicker;
 }

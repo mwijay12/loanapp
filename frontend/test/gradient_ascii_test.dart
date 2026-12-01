@@ -50,6 +50,20 @@ void main() {
     expect(light.horizonV(0.5), inInclusiveRange(0.55, 0.80));
   });
 
+  test('the veil is brightest at the top and gone before the content', () {
+    const veil = VeilLight(time: 0);
+    final top = veil.valueAt(0.5, 0.0);
+    final bloom = veil.valueAt(0.5, 0.16);
+    expect(bloom, greaterThan(top));
+    expect(top, greaterThan(0.2));
+    expect(veil.valueAt(0.5, 0.30), lessThan(top));
+    // By the time the headline starts there is almost nothing left.
+    expect(veil.valueAt(0.5, 0.40), lessThan(0.03));
+    expect(veil.valueAt(0.5, 0.95), lessThan(0.02));
+    // Corners stay out of the light, or it reads as a rectangle.
+    expect(veil.valueAt(0.0, 0.10), lessThan(veil.valueAt(0.5, 0.10) / 2));
+  });
+
   testWidgets('with motion off it is one still frame', (tester) async {
     Motion.ambientEnabled = false;
     await tester.pumpWidget(_host(const GradientAscii()));
