@@ -5,6 +5,7 @@ import '../l10n/locale_provider.dart';
 import '../l10n/strings.dart';
 import '../constants/app_constants.dart';
 import '../data/inventory_provider.dart';
+import '../data/session_exit.dart';
 import '../motion/motion.dart';
 import '../motion/motion_widgets.dart';
 import '../theme/app_theme.dart';
@@ -449,8 +450,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                           iconColor: const Color(0xFFF43F5E),
                           title: 'Sign Out',
                           onTap: () {
+                            // Was `context.go('/login')` on its own, which the
+                            // auth guard bounced straight back to the dashboard
+                            // because the role was still there. See
+                            // [signOutAndLeave]: one exit, used everywhere.
                             Navigator.pop(ctx);
-                            context.go('/login');
+                            signOutAndLeave(context, ref);
                           },
                         ),
                       ],
@@ -618,9 +623,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
 
     if (leave != true || !mounted) return;
-    ref.read(userRoleProvider.notifier).clearSession();
-    if (!mounted) return;
-    context.go('/login');
+    await signOutAndLeave(context, ref);
   }
 
   @override

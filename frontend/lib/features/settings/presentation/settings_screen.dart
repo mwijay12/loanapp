@@ -10,6 +10,7 @@ import '../../../core/data/member_admin.dart';
 import '../../../core/data/sales_provider.dart';
 import '../../../core/l10n/locale_provider.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/data/session_exit.dart';
 import '../../../core/services/avatar_service.dart';
 import '../../../core/services/live_data.dart';
 import '../../../core/theme/app_theme.dart';
@@ -178,11 +179,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _signOut() {
-    ref.read(userRoleProvider.notifier).clearSession();
-    ref.read(signedInNameProvider.notifier).state = null;
-    ref.read(signedInBranchProvider.notifier).state = null;
-    ref.read(signedInAvatarProvider.notifier).state = null;
-    context.go('/login');
+    // Deliberately the shared routine, not a local copy: this used to be the
+    // only sign-out that actually worked, and the copies elsewhere drifted.
+    signOutAndLeave(context, ref);
   }
 
   Widget _sectionTitle(String text) => Text(

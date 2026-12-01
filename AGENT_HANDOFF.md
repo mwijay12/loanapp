@@ -348,3 +348,59 @@ glass and the horizon light rising inside it, on the brand ramp.
   320, 144, 96, 72 and 48 px, plus a circular mask preview.
 - Nothing is drawn by hand at each density — the master is 1024px and every size
   is a resample of it, so the small ones cannot drift from the large one.
+
+## 12. Sign-out that signs out, and an inventory page that scrolls (1.0.3)
+
+### The dead "Sign Out" row
+
+The Operations sheet (the "more" menu) ended with a **Sign Out** row that ran
+`context.go('/login')` and nothing else. The auth guard
+(`app_router.dart`) redirects anything that is not signed in *away* from
+`/login`, and it was still signed in — so the router turned straight around to
+the dashboard. The row looked broken, and the only exit that worked was the one
+in Settings, because that copy happened to clear the role.
+
+The same ritual was copy-pasted into five places, all slightly different:
+
+| where | what it cleared |
+| --- | --- |
+| Operations sheet | nothing at all |
+| Account menu | role only |
+| Session guard (idle) | role + name |
+| Shell back button | role only |
+| Settings | role + name + branch + avatar |
+
+They now all call `signOutAndLeave()` in `lib/core/data/session_exit.dart`, and
+that function does one more thing the old ones never did: it calls
+`ApiService().signOut()`. Supabase keeps the access token on disk and `main`
+restores it at launch, so a sign-out that only cleared memory signed the same
+person back in after the app was closed — which is exactly wrong on a counter
+phone that changes hands between shifts.
+
+### Inventory scrolling
+
+`/stock` was a single `ListView` carrying its own header, so the title, search
+field and filter row all left together and searching again cost a full scroll
+up. It was also eager: list mode spread `...products.map(...)` into the children
+list and grid mode used a shrink-wrapped `GridView`, i.e. every card built
+before the first frame finished on a 200-model shelf.
+
+- `CustomScrollView` + `SliverList.builder` / `SliverGrid.builder` — rows and
+  tiles are built as they arrive.
+- A 56px bar painted **over** the scroll view once the big header is gone
+  (opacity + `IgnorePointer`, not a sliver, so appearing causes no layout jump):
+  title, count, search, list/grid switch. The search button scrolls home and
+  then focuses the field.
+- Grid columns from `maxCrossAxisExtent: 210` — a phone keeps exactly the
+  155x199 tile the fixed two-column grid produced, a tablet gets four.
+- Bottom padding 120 → 24. The dock lives in the shell's `bottomNavigationBar`,
+  so the body already ends above it; the old number was most of a screen of dead
+  scroll.
+- Empty state is a card with a *clear filters* action instead of one grey
+  sentence.
+- Household items: `_searchCtrl` is now disposed (it never was), the search
+  hint and the counts are translated (`stock.searchHint`, `stock.countLine`,
+  `stock.emptyTitle`, `stock.emptyBody`, `stock.clearFilters`).
+
+Not done, deliberately: nothing here changes what a role may see, and the
+`ProductItem` model, the filters and the detail sheet are untouched.

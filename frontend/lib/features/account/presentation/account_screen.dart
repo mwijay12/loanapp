@@ -6,6 +6,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/data/inventory_provider.dart';
 import '../../../core/l10n/locale_provider.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/data/session_exit.dart';
 import '../../../core/widgets/person_avatar.dart';
 import '../../../core/theme/app_localizations.dart';
 
@@ -271,8 +272,7 @@ class AccountScreen extends ConsumerWidget {
             onTap: () {
               // Drop the local session before leaving. Without this the next
               // screen can still read the previous user's role.
-              ref.read(userRoleProvider.notifier).clearSession();
-              context.go('/login');
+              signOutAndLeave(context, ref);
             },
             isDestructive: true,
           ),

@@ -315,6 +315,26 @@ class ApiService {
   /// A failed read used to be swallowed silently, so a missing table, an RLS
   /// denial and a dropped network all looked like "no data yet". Keeping the
   /// empty result is fine for the UI, but the failure now leaves a trace.
+  /// Ends the session on the server and wipes the copy on disk.
+  ///
+  /// Clearing the Riverpod providers is not a sign-out: Supabase keeps the
+  /// access token in local storage, and `restoreSession()` reads it at launch,
+  /// so the next cold start signed the previous person straight back in. That
+  /// is invisible in a demo and is a real problem on a shop counter where the
+  /// phone gets handed over between shifts.
+  ///
+  /// Failure is reported, not thrown: the local session has already been
+  /// dropped by the time this runs and a network hiccup must not keep somebody
+  /// inside an account they asked to leave.
+  Future<void> signOut() async {
+    if (!SupabaseConfig.isConfigured) return;
+    try {
+      await client.auth.signOut();
+    } catch (e) {
+      _report('sign out', e);
+    }
+  }
+
   void _report(String what, Object error) {
     debugPrint('LIMS: $what failed -> $error');
     lastBackendError = error.toString();

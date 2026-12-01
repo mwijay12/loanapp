@@ -2,9 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../data/inventory_provider.dart';
+import '../data/session_exit.dart';
 import '../theme/app_theme.dart';
 import '../l10n/strings.dart';
 import '../l10n/locale_provider.dart';
@@ -138,9 +137,7 @@ class _SessionGuardState extends ConsumerState<SessionGuard> {
     if (!mounted) return;
     final nav = Navigator.of(context);
     if (nav.canPop()) nav.pop();
-    ref.read(signedInNameProvider.notifier).state = null;
-        ref.read(userRoleProvider.notifier).clearSession();
-    context.go('/login');
+    signOutAndLeave(context, ref);
   }
 
   @override
