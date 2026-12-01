@@ -136,7 +136,7 @@ jobs:
           if flutter analyze lib --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log; then
             exit 0
           fi
-          echo "::error title=analysis errors::$(grep -E 'error . ' analyze.log | head -12 | tr '\n' '~' | cut -c1-1200)"
+          echo "::error title=analysis errors::$(grep -a -F 'error •' analyze.log | head -12 | tr '\n' '~' | cut -c1-1200)"
           echo "::error title=analysis tail::$(tail -8 analyze.log | tr '\n' '~' | cut -c1-900)"
           exit 1
 
