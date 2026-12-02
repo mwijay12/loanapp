@@ -404,3 +404,40 @@ before the first frame finished on a 200-model shelf.
 
 Not done, deliberately: nothing here changes what a role may see, and the
 `ProductItem` model, the filters and the detail sheet are untouched.
+
+`docs/preview/inventory-mock.png` -- **drawn mock, not a screenshot** -- shows
+the 1.0.3 inventory page at rest and 200px down (the pinned bar, with cards
+passing underneath it). Source: `.cache/dartparse/inv-mock.cjs` (throwaway).
+
+## 13. The design standard, and what it changed (1.0.4)
+
+`docs/DESIGN.md` is now the written spec: persona, palette, type, spacing,
+motion, touch rules, an anti-slop list for this repo, and an audit table that
+says what is fixed and what is still owed. Read it before touching a screen.
+
+What this pass changed in code:
+
+- **The typeface.** Roboto (the Android default, i.e. no decision) ->
+  **Manrope**, bundled in five static weights at 180KB. Instanced from the
+  upstream variable font with `fonttools` because Flutter resolves `fontWeight`
+  by picking a declared asset; a variable file with no `fontVariations` set would
+  render every weight at its default. Licence in `assets/fonts/Manrope-OFL.txt`.
+  One line changed the whole app: `AppTheme._fontFamily`.
+- **Tabular figures** (`AppTheme.tabular`) on counts and stock lines, so a
+  quantity does not reflow the row when it changes.
+- **Filter chips 36 -> 44** tap target (the pill keeps its size; the strip around
+  it is the hit area).
+- **`Curves.easeIn` on the toast entrance** -> `Motion.standard`. Entrances
+  decelerate.
+- **`#9AA8BF` captions (2.6:1)** -> `ink500` (4.9:1) on the inventory screen.
+- The stray 200ms in the chips now reads `Motion.d(context, Motion.state)`.
+
+Not done, and listed in DESIGN.md §8 rather than hidden: `DashPalette.faint`
+still under-contrast for captions in the dashboard kit, ~20 screens still carry
+inline hexes, no skeleton state while live data loads, and inventory thumbnails
+centre-crop rather than letterbox.
+
+`docs/preview/inventory-mock.png` was redrawn with the real bundled Manrope and
+with the rows the code actually renders (no invented price line — the first
+version of that mock had one, which is exactly the kind of flattering lie a mock
+is not allowed to tell).

@@ -1,7 +1,7 @@
 name: loan_inventory_app
 description: Mobile Phone Loan & Inventory Management System
 publish_to: 'none'
-version: 1.0.3+3
+version: 1.0.4+4
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -45,4 +45,33 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+
+  # Manrope, bundled. The app shipped on Roboto - the Android system default,
+  # which reads as "nobody chose a typeface". Manrope was picked for three
+  # practical reasons, not for fashion:
+  #
+  #   * it has a real `tnum` feature, so price columns stop shivering as digits
+  #     change width (Roboto's are proportional too, but nothing was asking);
+  #   * five weights are enough for this UI's hierarchy (400 body, 500/600
+  #     labels, 700 buttons, 800 headings) and cost 180KB in the APK;
+  #   * it is OFL, covers Latin/Swahili, and has no glyph gap for TZS figures.
+  #
+  # Static instances, not the variable font: Flutter resolves `fontWeight` by
+  # picking a declared asset, and a variable file with no `fontVariations` set
+  # would render every weight at its default. They were instanced from the
+  # upstream variable font with fonttools (`wght=400..800`). Licence:
+  # assets/fonts/Manrope-OFL.txt.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-400.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-500.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-600.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-700.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-800.ttf
+          weight: 800
 
