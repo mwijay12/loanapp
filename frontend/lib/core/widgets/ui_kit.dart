@@ -1182,7 +1182,10 @@ class _TopToastWidgetState extends State<_TopToastWidget>
       begin: const Offset(0, -0.6),
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-    _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    // Was `Curves.easeIn` on the *entrance*: the toast arrived slowly and then
+    // sped up, which is the one thing an arriving object must never do. Motion
+    // that enters decelerates; only exits accelerate.
+    _fadeAnim = CurvedAnimation(parent: _controller, curve: Motion.standard);
     _controller.forward();
   }
 

@@ -15,6 +15,7 @@ import '../../../core/data/product_art.dart';
 import '../../../core/services/cloudinary_service.dart';
 import '../../../core/data/supabase_source.dart';
 import '../../../core/widgets/view_toggle.dart';
+import '../../../core/motion/motion.dart';
 import '../../../core/motion/motion_widgets.dart';
 
 class StockScreen extends ConsumerStatefulWidget {
@@ -604,7 +605,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF9AA8BF),
+              color: AppTheme.ink500,
             ),
           ),
         ],
@@ -1141,7 +1142,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                         decoration: InputDecoration(
                           hintText: 'https://images.unsplash.com/...',
                           hintStyle: const TextStyle(
-                              fontSize: 12, color: Color(0xFF9AA8BF)),
+                              fontSize: 12, color: AppTheme.ink500),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 11),
@@ -1470,7 +1471,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: [
-          const Icon(Icons.search_rounded, size: 20, color: Color(0xFF9AA8BF)),
+          const Icon(Icons.search_rounded, size: 20, color: AppTheme.ink500),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -1489,7 +1490,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                 hintText: tr(locale, 'stock.searchHint'),
                 hintStyle: const TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF9AA8BF),
+                  color: AppTheme.ink500,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1510,7 +1511,9 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 
   Widget _filterRow() {
     return SizedBox(
-      height: 36,
+      // 44, not 36: the pill still looks the same, but the thing you have to hit
+      // is a real touch target. 36 was a fingertip lottery on a counter phone.
+      height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _filterOptions.length,
@@ -1521,31 +1524,38 @@ class _StockScreenState extends ConsumerState<StockScreen> {
           return InkWell(
             onTap: () => setState(() => _selectedFilter = opt['id']!),
             borderRadius: BorderRadius.circular(99),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: isSelected ? AppTheme.brand600 : Colors.white,
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(
-                  color: isSelected ? AppTheme.brand600 : const Color(0xFFE2E8F0),
+            // Centred inside the 44px row: the pill keeps its size, the tap
+            // target is the whole strip around it.
+            child: Center(
+              child: AnimatedContainer(
+                duration: Motion.d(context, Motion.state),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppTheme.brand600 : Colors.white,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: isSelected
+                        ? AppTheme.brand600
+                        : const Color(0xFFE2E8F0),
+                  ),
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: AppTheme.brand600.withOpacity(0.3),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: AppTheme.brand600.withOpacity(0.3),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Text(
-                opt['label']!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : AppTheme.ink500,
+                child: Text(
+                  opt['label']!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? Colors.white : AppTheme.ink500,
+                  ),
                 ),
               ),
             ),
@@ -1566,7 +1576,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF9AA8BF),
+              color: AppTheme.ink500,
+              fontFeatures: AppTheme.tabular,
             ),
           ),
         ),
@@ -1699,7 +1710,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                       style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF9AA8BF),
+                        color: AppTheme.ink500,
+                        fontFeatures: AppTheme.tabular,
                       ),
                     ),
                   ],
@@ -1804,6 +1816,9 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                           color: AppTheme.ink500,
+                          // The count changes as stock moves; without this the
+                          // whole line reflows by a pixel every time it does.
+                          fontFeatures: AppTheme.tabular,
                         ),
                       ),
                       if (p.onOffer) ...[

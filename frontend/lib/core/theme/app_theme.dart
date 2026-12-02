@@ -60,6 +60,15 @@ class AppTheme {
       Color(0xFFF2F7FE); // Prototype soft blue-grey canvas
   static const Color surfaceMuted = Color(0xFFF8FAFC);
 
+  /// Figures that must not shiver.
+  ///
+  /// Prices, quantities, counters. Proportional digits change width as they
+  /// change value (Manrope's `1` is 780 units wide against `0`'s 1220), so a
+  /// column of amounts visibly jitters as numbers tick or as rows differ by a
+  /// digit. Manrope ships a real `tnum` feature; on a font that does not the
+  /// flag is a no-op rather than a bug.
+  static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
   static const Color background = canvas;
   static const Color surface = Color(0xFFFFFFFF); // Crisp white card surface
   static const Color textPrimary = ink900;
@@ -184,7 +193,13 @@ class AppTheme {
   static const Curve spring = Curves.easeOutBack;
 
   // ------------------------------------------------------------------ theme
-  static const String _fontFamily = 'Roboto';
+  /// The one line that changes what the whole app looks like.
+  ///
+  /// Was 'Roboto' - the Android system default, i.e. no typographic decision at
+  /// all. Manrope is bundled (see pubspec) in five static weights; every
+  /// `TextStyle` in this file already routes through this constant, so nothing
+  /// else had to be touched.
+  static const String _fontFamily = 'Manrope';
 
   static ThemeData get lightTheme {
     final ColorScheme scheme = ColorScheme.fromSeed(
